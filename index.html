@@ -145,9 +145,16 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 .list .what .small{margin:0}
 .del{background:var(--card);color:var(--ink);padding:0 14px;font-size:14px;flex:none}
 .del.sure{background:#d92d20;color:#fff}
+.edit{background:var(--card);color:var(--ink);padding:0 14px;font-size:14px;flex:none}
+.list li.editing{display:block;padding:14px 0}
+.list li.editing .seg{margin-top:10px}
+.ebtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.ebtns .primary{margin-top:0}
+.ebtns .ecancel{background:var(--card);color:var(--ink);font-size:17px}
 </style>
 <div class="wrap"><section>
   <h2 id="listTitle">Workouts this month</h2>
+  <div class="msg" id="listMsg" role="status"></div>
   <ul class="list" id="list"></ul>
   <p class="small" id="empty"></p>
 </section></div>
@@ -335,9 +342,36 @@ function renderCal() {
   $('calSum').textContent = g ? `Hit the ${fmt(g)} oz daily target on ${hits} day${hits === 1 ? '' : 's'}.` : 'No daily water target set.';
 }
 
+// Editing a logged workout happens inside its row. Only one row is open at a time.
+// editDraft holds what is typed so far, so a redraw (e.g. adding water) does not wipe it.
+let editId = null, editDraft = null;
+function readDraft() {
+  const f = $('eForm');
+  // Only keep typing from the editor of the workout that is still being edited.
+  if (!f || !editDraft || f.dataset.id !== editId) return;
+  editDraft.miles = $('eMiles').value; editDraft.minutes = $('eMin').value; editDraft.date = $('eDate').value;
+}
+function editorRow(w) {
+  const d = editDraft;
+  const segs = TYPES.map(t => `<button type="button" data-et="${t.k}" aria-pressed="${d.type === t.k}">${t.name}</button>`).join('');
+  return `<li class="editing"><form id="eForm" novalidate data-id="${esc(w.id)}">
+      <b>Edit workout</b>
+      <div class="seg" role="group" aria-label="Workout type">${segs}</div>
+      <div class="row">
+        <div id="eMilesBox"${d.type === 'strength' ? ' hidden' : ''}><label for="eMiles">Miles</label><input id="eMiles" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(d.miles)}"></div>
+        <div><label for="eMin">Minutes</label><input id="eMin" type="number" inputmode="numeric" step="1" min="1" max="600" value="${esc(d.minutes)}" placeholder="optional"></div>
+        <div><label for="eDate">Date</label><input id="eDate" type="date" max="${today}" value="${esc(d.date)}"></div>
+      </div>
+      <div class="ebtns"><button class="ecancel" type="button">Cancel</button><button class="primary" type="submit">Save changes</button></div>
+      <div class="msg" id="eMsg" role="status"></div>
+    </form></li>`;
+}
+
 function renderList() {
+  readDraft();
   const rows = monthWorkouts().sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
   $('list').innerHTML = rows.map(w => {
+    if (w.id === editId && editDraft) return editorRow(w);
     const t = TYPES.find(x => x.k === w.type) || TYPES[0];
     const d = new Date(w.date + 'T12:00:00');
     const when = d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
@@ -345,6 +379,7 @@ function renderList() {
     const mins = +w.minutes > 0 ? ' · ' + esc(String(w.minutes)) + ' min' : '';
     return `<li><span class="dot" style="background:${t.color}"></span>
       <span class="what"><b>${t.name}</b>${miles}${mins}<br><span class="small">${esc(when)}</span></span>
+      <button class="edit" type="button" data-id="${esc(w.id)}">Edit</button>
       <button class="del" type="button" data-id="${esc(w.id)}">Delete</button></li>`;
   }).join('');
   $('empty').textContent = rows.length ? '' : 'Nothing logged for this month yet.';
@@ -392,9 +427,9 @@ function addWater(oz) {
 }
 
 /* ---------- events ---------- */
-document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('#wForm .seg button').forEach(b => b.addEventListener('click', () => {
   wType = b.dataset.t;
-  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  document.querySelectorAll('#wForm .seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   $('milesBox').hidden = wType === 'strength';
   $('wSave').textContent = TYPES.find(t => t.k === wType).save;
 }));
@@ -435,7 +470,26 @@ $('undo').addEventListener('click', () => {
   if (setWaterLog(log)) say('waterMsg', 'Removed ' + fmt(last.oz) + ' oz.');
 });
 
+function closeEditor() { editId = null; editDraft = null; }
 $('list').addEventListener('click', e => {
+  const ed = e.target.closest('.edit');
+  if (ed) {
+    const w = data.workouts.find(x => x.id === ed.dataset.id);
+    if (!w) return;
+    editId = w.id;
+    editDraft = {type: w.type, miles: w.type === 'strength' ? '' : String(+w.miles || ''), minutes: w.minutes ? String(w.minutes) : '', date: w.date};
+    renderList();
+    return;
+  }
+  const et = e.target.closest('[data-et]');
+  if (et && editDraft) {
+    readDraft();
+    editDraft.type = et.dataset.et;
+    document.querySelectorAll('#eForm [data-et]').forEach(x => x.setAttribute('aria-pressed', String(x === et)));
+    $('eMilesBox').hidden = editDraft.type === 'strength';
+    return;
+  }
+  if (e.target.closest('.ecancel')) { closeEditor(); renderList(); return; }
   const b = e.target.closest('.del');
   if (!b) return;
   if (!b.classList.contains('sure')) {
@@ -443,8 +497,42 @@ $('list').addEventListener('click', e => {
     setTimeout(() => { if (b.isConnected) { b.classList.remove('sure'); b.textContent = 'Delete'; } }, 3500);
     return;
   }
+  if (b.dataset.id === editId) closeEditor();
   data.workouts = data.workouts.filter(w => w.id !== b.dataset.id);
   persist(); render();
+});
+
+// Save an edited workout: same checks as logging a new one. Only this one record changes;
+// its id and original logged time stay the same.
+$('list').addEventListener('submit', e => {
+  if (e.target.id !== 'eForm') return;
+  e.preventDefault();
+  checkDay();
+  readDraft();
+  const i = data.workouts.findIndex(w => w.id === editId);
+  if (i < 0 || !editDraft) { closeEditor(); return renderList(); }
+  const old = data.workouts[i], d = editDraft;
+  const date = d.date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return say('eMsg', 'Pick a date that is today or earlier.');
+  const rec = {id: old.id, type: d.type, date, t: old.t};
+  if (d.type !== 'strength') {
+    const m = parseFloat(d.miles);
+    if (!(m > 0) || m > 200) return say('eMsg', 'Enter the miles from the workout summary.');
+    rec.miles = Math.round(m * 100) / 100;
+  }
+  const minTxt = String(d.minutes).trim();
+  if (minTxt !== '') {
+    const mn = Number(minTxt);
+    if (!Number.isInteger(mn) || mn < 1 || mn > 600) return say('eMsg', 'Minutes must be a whole number from 1 to 600, or leave it blank.');
+    rec.minutes = mn;
+  }
+  data.workouts[i] = rec;
+  if (!persist()) { data.workouts[i] = old; return say('eMsg', 'Could not save on this device.'); }
+  closeEditor();
+  if (date.slice(0, 7) !== monthKey(view)) { view = new Date(date + 'T12:00:00'); view.setDate(1); }
+  render();
+  const t = TYPES.find(x => x.k === rec.type);
+  say('listMsg', 'Updated: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + (rec.minutes ? ', ' + rec.minutes + ' min' : '') + '.');
 });
 
 $('gForm').addEventListener('submit', e => {
@@ -455,8 +543,8 @@ $('gForm').addEventListener('submit', e => {
   if (persist()) { render(); fillGoalForm(); say('gMsg', 'Targets saved.'); }
 });
 
-$('prev').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); render(); });
-$('next').addEventListener('click', () => { if (!$('next').disabled) { view.setMonth(view.getMonth() + 1); render(); } });
+$('prev').addEventListener('click', () => { closeEditor(); view.setMonth(view.getMonth() - 1); render(); });
+$('next').addEventListener('click', () => { if (!$('next').disabled) { closeEditor(); view.setMonth(view.getMonth() + 1); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
 
 /* ---------- backup ---------- */
@@ -502,7 +590,7 @@ $('impConfirm').addEventListener('click', () => {
   const old = data; data = pending; pending = null;
   $('impConfirm').style.display = 'none';
   if (!persist()) { data = old; return say('bkMsg', 'Could not save on this device.'); }
-  fillGoalForm(); render(); say('bkMsg', 'Backup restored.');
+  closeEditor(); fillGoalForm(); render(); say('bkMsg', 'Backup restored.');
 });
 
 /* ---------- start ---------- */
