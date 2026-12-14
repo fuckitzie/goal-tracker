@@ -6,14 +6,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Goals">
-<meta name="theme-color" content="#ff5a36">
+<meta name="theme-color" content="#d9ccff">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#17171c,#f1f1f4);--mute:light-dark(#5c5c68,#a6a6b3);--line:light-dark(#e4e4ea,#2c2c34);--card:light-dark(#f4f4f7,#1c1c22);--bike:#ff5a36;--walk:#7a5cff;--run:#12a150;--str:light-dark(#17171c,#e9e9ee);--water:#1f8fff;--waterInk:light-dark(#0a64c2,#6bb6ff);--top:#ff5a36}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#17171c,#f1f1f4);--mute:light-dark(#5c5c68,#a6a6b3);--line:light-dark(#e4e4ea,#2c2c34);--card:light-dark(#f4f4f7,#1c1c22);--bike:#ff5a36;--walk:#7a5cff;--run:#12a150;--str:light-dark(#17171c,#e9e9ee);--water:#1f8fff;--waterInk:light-dark(#0a64c2,#6bb6ff);--top:#d9ccff;--topInk:#2a1f5c}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,sans-serif;overflow-x:clip}
@@ -32,11 +32,11 @@ section{padding:28px 0;border-top:1px solid var(--line)}
 </head><body>
 
 <style>
-header{background:var(--top);color:#fff;padding:20px 0 24px}
+header{background:var(--top);color:var(--topInk);padding:20px 0 24px}
 .hrow{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 header h1{font-size:clamp(32px,7vw,48px);font-weight:800}
 .nav{display:flex;gap:8px;align-items:center}
-.nav button{background:rgba(255,255,255,.22);color:#fff;width:44px;font-size:22px;line-height:1}
+.nav button{background:rgba(42,31,92,.12);color:var(--topInk);width:44px;font-size:22px;line-height:1}
 #monthLabel{font-weight:700;font-size:18px;min-width:8.5em;text-align:center}
 #status{margin-top:8px;font-size:14px;opacity:.95}
 </style>
@@ -280,6 +280,7 @@ function status() {
 }
 
 /* ---------- rendering ---------- */
+function typeTotal(type, mk) { const mine = data.workouts.filter(w => w.type === type && w.date.slice(0, 7) === mk); return type === 'strength' ? mine.length : mine.reduce((s, w) => s + (+w.miles || 0), 0); }
 function monthWorkouts() { const mk = monthKey(view); return data.workouts.filter(w => w.date.slice(0, 7) === mk); }
 
 function renderGoals() {
@@ -297,7 +298,7 @@ function renderGoals() {
     const pace = goal * frac;
     let note;
     if (!goal) note = 'No target set';
-    else if (done >= goal) note = 'Goal reached!';
+    else if (done >= goal) note = 'Goal reached! You Go Girl!';
     else if (isCur) {
       const d = done - pace;
       const left = fmt(goal - done) + ' ' + t.unit + ' to go';
@@ -422,8 +423,9 @@ function addWater(oz) {
   checkDay();
   oz = +oz;
   if (!(oz > 0) || oz > 200) return say('waterMsg', 'Enter an amount between 1 and 200 oz.');
+  const g = +data.goals.water || 0, before = (data.water[today] && +data.water[today].oz) || 0;
   const log = [...((data.water[today] && data.water[today].log) || []), {oz, t: Date.now()}];
-  if (setWaterLog(log)) say('waterMsg', 'Added ' + fmt(oz) + ' oz.');
+  if (setWaterLog(log)) say('waterMsg', 'Added ' + fmt(oz) + ' oz.' + (g && before < g && data.water[today].oz >= g ? " It's Wine Time!" : ''));
 }
 
 /* ---------- events ---------- */
@@ -451,13 +453,14 @@ $('wForm').addEventListener('submit', e => {
     if (!Number.isInteger(mn) || mn < 1 || mn > 600) return say('wMsg', 'Minutes must be a whole number from 1 to 600, or leave it blank.');
     rec.minutes = mn;
   }
+  const goal = +data.goals[wType] || 0, before = typeTotal(wType, date.slice(0, 7));
   data.workouts.push(rec);
   if (!persist()) { data.workouts.pop(); return say('wMsg', 'Could not save on this device.'); }
   $('wMiles').value = ''; $('wMin').value = '';
   if (date.slice(0, 7) !== monthKey(view)) { view = new Date(date + 'T12:00:00'); view.setDate(1); }
   render();
   const t = TYPES.find(x => x.k === wType);
-  say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + (rec.minutes ? ', ' + rec.minutes + ' min' : '') + '.');
+  say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + (rec.minutes ? ', ' + rec.minutes + ' min' : '') + '.' + (goal && before < goal && typeTotal(wType, date.slice(0, 7)) >= goal ? ' You Go Girl!' : ''));
 });
 
 document.querySelectorAll('.adds button').forEach(b => b.addEventListener('click', () => addWater(b.dataset.oz)));
