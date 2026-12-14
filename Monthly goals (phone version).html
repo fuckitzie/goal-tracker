@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monthly goals</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Goals">
+<meta name="theme-color" content="#ff5a36">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#17171c,#f1f1f4);--mute:light-dark(#5c5c68,#a6a6b3);--line:light-dark(#e4e4ea,#2c2c34);--card:light-dark(#f4f4f7,#1c1c22);--bike:#ff5a36;--tread:#7a5cff;--str:light-dark(#17171c,#e9e9ee);--water:#1f8fff;--waterInk:light-dark(#0a64c2,#6bb6ff);--top:#ff5a36}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0}h2{font-size:24px;font-weight:800}
+button,input{font:inherit}
+button{min-height:44px;border-radius:12px;border:0;cursor:pointer;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+input{font-size:16px;min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:100%}
+:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+section{padding:28px 0;border-top:1px solid var(--line)}
+.small{font-size:14px;color:var(--mute);margin:6px 0 0}
+.msg{min-height:22px;margin-top:8px;font-size:14px;font-weight:600}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head><body>
+
+<style>
+header{background:var(--top);color:#fff;padding:20px 0 24px}
+.hrow{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+header h1{font-size:clamp(32px,7vw,48px);font-weight:800}
+.nav{display:flex;gap:8px;align-items:center}
+.nav button{background:rgba(255,255,255,.22);color:#fff;width:44px;font-size:22px;line-height:1}
+#monthLabel{font-weight:700;font-size:18px;min-width:8.5em;text-align:center}
+#status{margin-top:8px;font-size:14px;opacity:.95}
+</style>
+<header><div class="wrap">
+  <div class="hrow">
+    <h1>Monthly goals</h1>
+    <div class="nav"><button id="prev" type="button" aria-label="Previous month">‹</button><span id="monthLabel"></span><button id="next" type="button" aria-label="Next month">›</button></div>
+  </div>
+  <div id="status">Saved on this phone.</div>
+</div></header>
+
+<style>
+.goals{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));padding-top:22px}
+.g{background:var(--card);border-radius:18px;padding:18px}
+.g .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.g .name{font-weight:700;font-size:18px}
+.g .pct{font-weight:800}
+.g .big{font-size:42px;font-weight:800;line-height:1.05;margin:6px 0 12px}
+.g .big span{font-size:17px;font-weight:600;color:var(--mute)}
+.bar{position:relative;height:16px;border-radius:9px;background:var(--line)}
+.bar .fill{height:100%;border-radius:9px;width:0;transition:width .4s}
+.bar .pace{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink);border-radius:2px}
+.g .note{margin-top:12px;font-size:15px;color:var(--mute)}
+</style>
+<div class="wrap">
+  <div class="goals" id="goals"></div>
+  <p class="small" id="paceNote">The dark tick on each bar shows where an even pace would put you today.</p>
+</div>
+
+<style>
+.two{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-top:24px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--card);padding:5px;border-radius:14px;margin:14px 0 4px}
+.seg button{background:transparent;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+.primary{width:100%;margin-top:14px;background:var(--ink);color:var(--bg);font-size:17px}
+.wbig{font-size:48px;font-weight:800;line-height:1.05;margin:14px 0 4px;color:var(--waterInk)}
+.wbig span{font-size:18px;color:var(--mute);font-weight:600}
+.wbar{height:16px;border-radius:9px;background:var(--line);margin:10px 0 14px}
+.wbar div{height:100%;border-radius:9px;background:var(--water);width:0;transition:width .4s}
+.adds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.adds button{background:color-mix(in srgb,var(--water) 15%,transparent);color:var(--waterInk);font-size:17px}
+.custom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
+.custom button{background:var(--water);color:#fff;padding:0 20px}
+.link{background:none;color:var(--mute);text-decoration:underline;padding:0;font-weight:600}
+</style>
+<div class="wrap"><section class="two">
+  <div>
+    <h2>Log a workout</h2>
+    <form id="wForm" novalidate>
+      <div class="seg" role="group" aria-label="Workout type">
+        <button type="button" data-t="bike" aria-pressed="true">Bike</button>
+        <button type="button" data-t="tread" aria-pressed="false">Tread</button>
+        <button type="button" data-t="strength" aria-pressed="false">Strength</button>
+      </div>
+      <div class="row">
+        <div id="milesBox"><label for="wMiles">Miles</label><input id="wMiles" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 12.4"></div>
+        <div><label for="wDate">Date</label><input id="wDate" type="date"></div>
+      </div>
+      <button class="primary" type="submit" id="wSave">Save bike ride</button>
+      <div class="msg" id="wMsg" role="status"></div>
+    </form>
+  </div>
+  <div>
+    <h2>Water today</h2>
+    <div class="wbig"><b id="wOz">0</b> <span id="wGoalTxt">oz</span></div>
+    <div class="wbar"><div id="wFill"></div></div>
+    <div class="adds">
+      <button type="button" data-oz="8">+8 oz</button>
+      <button type="button" data-oz="12">+12 oz</button>
+      <button type="button" data-oz="16">+16 oz</button>
+    </div>
+    <form class="custom" id="cForm" novalidate>
+      <input id="cOz" type="number" inputmode="decimal" min="1" step="1" placeholder="Other amount (oz)" aria-label="Other amount in ounces">
+      <button type="submit">Add</button>
+    </form>
+    <button class="link" id="undo" type="button">Undo last water entry</button>
+    <div class="msg" id="waterMsg" role="status"></div>
+  </div>
+</section></div>
+
+<style>
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:14px;max-width:520px}
+.cal div{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--card)}
+.cal .dow,.cal .blank{background:none}
+.cal .dow{aspect-ratio:auto;color:var(--mute);font-size:13px}
+.cal .hit{background:var(--water);color:#fff}
+.cal .part{background:color-mix(in srgb,var(--water) 30%,var(--card))}
+.cal .today{outline:2px solid var(--ink);outline-offset:-2px}
+</style>
+<div class="wrap"><section>
+  <h2 id="calTitle">Water this month</h2>
+  <p class="small" id="calSum"></p>
+  <div class="cal" id="cal"></div>
+  <p class="small">Solid blue: daily water target hit. Light blue: some water logged.</p>
+</section></div>
+
+<style>
+.list{list-style:none;padding:0;margin:12px 0 0}
+.list li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.list .what{flex:1}
+.list .what .small{margin:0}
+.del{background:var(--card);color:var(--ink);padding:0 14px;font-size:14px;flex:none}
+.del.sure{background:#d92d20;color:#fff}
+</style>
+<div class="wrap"><section>
+  <h2 id="listTitle">Workouts this month</h2>
+  <ul class="list" id="list"></ul>
+  <p class="small" id="empty"></p>
+</section></div>
+
+<style>
+.grid4{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+#gForm .primary{max-width:340px}
+</style>
+<div class="wrap"><section>
+  <h2>Monthly targets</h2>
+  <p class="small">These targets apply to every month and can be changed anytime.</p>
+  <form id="gForm" novalidate>
+    <div class="grid4">
+      <div><label for="gBike">Bike miles per month</label><input id="gBike" type="number" min="0" step="0.1" inputmode="decimal"></div>
+      <div><label for="gTread">Tread miles per month</label><input id="gTread" type="number" min="0" step="0.1" inputmode="decimal"></div>
+      <div><label for="gStrength">Strength workouts per month</label><input id="gStrength" type="number" min="0" step="1" inputmode="numeric"></div>
+      <div><label for="gWater">Water oz per day</label><input id="gWater" type="number" min="0" step="1" inputmode="numeric"></div>
+    </div>
+    <button class="primary" type="submit">Save targets</button>
+    <div class="msg" id="gMsg" role="status"></div>
+  </form>
+</section></div>
+<style>
+.bk{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.bk button,.bk label{min-height:44px;padding:0 20px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;display:inline-flex;align-items:center;cursor:pointer;margin:0;font-size:16px}
+.bk label{background:var(--card);color:var(--ink)}
+#impFile{position:absolute;opacity:0;width:1px;height:1px}
+#impConfirm{display:none;margin-top:10px;background:#d92d20;color:#fff;padding:0 20px}
+</style>
+<div class="wrap"><section>
+  <h2>Backup</h2>
+  <p class="small" id="bkInfo">Your data is stored only on this device. Save a backup now and then (for example to iCloud Drive) so nothing is lost if Safari's data is cleared.</p>
+  <div class="bk">
+    <button type="button" id="expBtn">Export backup</button>
+    <label for="impFile">Import backup</label><input type="file" id="impFile" accept=".json,application/json">
+  </div>
+  <button type="button" id="impConfirm"></button>
+  <div class="msg" id="bkMsg" role="status"></div>
+</section></div>
+<div style="height:40px"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const monthKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (Math.round(n * 10) / 10).toLocaleString();
+
+const KEY = 'monthly-goals-v1';
+const DEF = {bike: 50, tread: 15, strength: 10, water: 64};
+const TYPES = [
+  {k: 'bike', name: 'Bike', unit: 'mi', color: 'var(--bike)', save: 'Save bike ride'},
+  {k: 'tread', name: 'Tread', unit: 'mi', color: 'var(--tread)', save: 'Save tread run'},
+  {k: 'strength', name: 'Strength', unit: 'workouts', color: 'var(--str)', save: 'Save strength workout'}
+];
+
+/* ---------- storage (this device only) ---------- */
+// data = { goals:{...}, workouts:[{id,type,date,miles?,t}], water:{ 'YYYY-MM-DD': {oz, log:[{oz,t}]} }, lastBackup }
+let data = {goals: {...DEF}, workouts: [], water: {}, lastBackup: null};
+let storageOK = true;
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) data = normalize(JSON.parse(raw));
+  } catch (e) { storageOK = false; }
+}
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
+  catch (e) { storageOK = false; status(); return false; }
+}
+function normalize(d) {
+  if (!d || typeof d !== 'object') throw new Error('bad');
+  const out = {goals: {...DEF}, workouts: [], water: {}, lastBackup: d.lastBackup || null};
+  if (d.goals) for (const k of Object.keys(DEF)) if (isFinite(+d.goals[k]) && +d.goals[k] >= 0) out.goals[k] = +d.goals[k];
+  if (Array.isArray(d.workouts)) out.workouts = d.workouts.filter(w => w && TYPES.some(t => t.k === w.type) && /^\d{4}-\d{2}-\d{2}$/.test(w.date))
+    .map(w => ({id: String(w.id || ('w' + Math.random().toString(36).slice(2))), type: w.type, date: w.date, miles: w.type === 'strength' ? undefined : +w.miles || 0, t: +w.t || 0}));
+  if (d.water && typeof d.water === 'object') for (const [k, v] of Object.entries(d.water)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v) continue;
+    const log = Array.isArray(v.log) ? v.log.filter(e => +e.oz > 0).map(e => ({oz: +e.oz, t: +e.t || 0})) : [];
+    out.water[k] = {oz: log.length ? log.reduce((s, e) => s + e.oz, 0) : (+v.oz || 0), log};
+  }
+  return out;
+}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+let today = ymd(new Date());
+let view = new Date(); view.setDate(1); view.setHours(12, 0, 0, 0);
+let wType = 'bike';
+
+const timers = {};
+function say(id, text) {
+  $(id).textContent = text;
+  clearTimeout(timers[id]);
+  timers[id] = setTimeout(() => { $(id).textContent = ''; }, 5000);
+}
+function status() {
+  if (!storageOK) { $('status').textContent = 'This browser is blocking storage (private browsing?). Changes will not be kept.'; return; }
+  const lb = data.lastBackup ? new Date(data.lastBackup) : null;
+  const days = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
+  $('status').textContent = 'Saved on this phone' + (lb ? ' · last backup ' + (days === 0 ? 'today' : days + ' day' + (days === 1 ? '' : 's') + ' ago') : ' · no backup yet');
+}
+
+/* ---------- rendering ---------- */
+function monthWorkouts() { const mk = monthKey(view); return data.workouts.filter(w => w.date.slice(0, 7) === mk); }
+
+function renderGoals() {
+  const now = new Date(), goals = data.goals, workouts = monthWorkouts();
+  const dim = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+  const isCur = monthKey(view) === monthKey(now);
+  const isPast = view < new Date(now.getFullYear(), now.getMonth(), 1);
+  const frac = isCur ? now.getDate() / dim : (isPast ? 1 : 0);
+  $('paceNote').hidden = !isCur;
+  $('goals').innerHTML = TYPES.map(t => {
+    const mine = workouts.filter(w => w.type === t.k);
+    const done = t.k === 'strength' ? mine.length : mine.reduce((s, w) => s + (+w.miles || 0), 0);
+    const goal = +goals[t.k] || 0;
+    const pct = goal ? Math.round(done / goal * 100) : 0;
+    const pace = goal * frac;
+    let note;
+    if (!goal) note = 'No target set';
+    else if (done >= goal) note = 'Goal reached!';
+    else if (isCur) {
+      const d = done - pace;
+      const left = fmt(goal - done) + ' ' + t.unit + ' to go';
+      note = (Math.abs(d) < 0.05 ? 'Right on pace' : d > 0 ? fmt(d) + ' ' + t.unit + ' ahead of pace' : fmt(-d) + ' ' + t.unit + ' behind pace') + ' · ' + left;
+    } else if (isPast) note = 'Month finished at ' + pct + '%';
+    else note = 'Upcoming month';
+    const tick = isCur && goal ? `<div class="pace" style="left:calc(${(frac * 100).toFixed(2)}% - 1.5px)"></div>` : '';
+    return `<div class="g"><div class="top"><span class="name">${t.name}</span><span class="pct">${pct}%</span></div>
+      <div class="big">${esc(fmt(done))} <span>of ${esc(fmt(goal))} ${t.unit}</span></div>
+      <div class="bar"><div class="fill" style="width:${Math.min(100, pct)}%;background:${t.color}"></div>${tick}</div>
+      <div class="note">${esc(note)}</div></div>`;
+  }).join('');
+}
+
+function renderCal() {
+  const y = view.getFullYear(), m = view.getMonth();
+  const dim = new Date(y, m + 1, 0).getDate(), first = new Date(y, m, 1).getDay();
+  const g = +data.goals.water || 0;
+  let h = ['S','M','T','W','T','F','S'].map(d => `<div class="dow">${d}</div>`).join('');
+  for (let i = 0; i < first; i++) h += '<div class="blank"></div>';
+  let hits = 0;
+  for (let d = 1; d <= dim; d++) {
+    const key = y + '-' + pad(m + 1) + '-' + pad(d);
+    const oz = (data.water[key] && +data.water[key].oz) || 0;
+    let c = '';
+    if (oz > 0) { if (g && oz >= g) { c = 'hit'; hits++; } else c = 'part'; }
+    if (key === today) c += ' today';
+    h += `<div class="${c}" title="${esc(fmt(oz))} oz">${d}</div>`;
+  }
+  $('cal').innerHTML = h;
+  $('calSum').textContent = g ? `Hit the ${fmt(g)} oz daily target on ${hits} day${hits === 1 ? '' : 's'}.` : 'No daily water target set.';
+}
+
+function renderList() {
+  const rows = monthWorkouts().sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+  $('list').innerHTML = rows.map(w => {
+    const t = TYPES.find(x => x.k === w.type) || TYPES[0];
+    const d = new Date(w.date + 'T12:00:00');
+    const when = d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
+    const miles = w.type !== 'strength' ? ' · ' + esc(fmt(+w.miles || 0)) + ' mi' : '';
+    return `<li><span class="dot" style="background:${t.color}"></span>
+      <span class="what"><b>${t.name}</b>${miles}<br><span class="small">${esc(when)}</span></span>
+      <button class="del" type="button" data-id="${esc(w.id)}">Delete</button></li>`;
+  }).join('');
+  $('empty').textContent = rows.length ? '' : 'Nothing logged for this month yet.';
+}
+
+function renderWater() {
+  const g = +data.goals.water || 0, tw = data.water[today], oz = tw ? +tw.oz || 0 : 0;
+  $('wOz').textContent = fmt(oz);
+  $('wGoalTxt').textContent = g ? 'of ' + fmt(g) + ' oz' : 'oz';
+  $('wFill').style.width = (g ? Math.min(100, oz / g * 100) : 0) + '%';
+  $('undo').disabled = !(tw && tw.log && tw.log.length);
+}
+
+function fillGoalForm() {
+  const g = data.goals;
+  $('gBike').value = g.bike; $('gTread').value = g.tread; $('gStrength').value = g.strength; $('gWater').value = g.water;
+}
+
+function render() {
+  $('monthLabel').textContent = view.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
+  const mn = view.toLocaleDateString(undefined, {month: 'long'});
+  $('calTitle').textContent = 'Water in ' + mn;
+  $('listTitle').textContent = 'Workouts in ' + mn;
+  $('next').disabled = monthKey(view) >= monthKey(new Date());
+  renderGoals(); renderCal(); renderList(); renderWater(); status();
+}
+
+function checkDay() {
+  const t = ymd(new Date());
+  if (t !== today) { today = t; $('wDate').max = today; $('wDate').value = today; render(); }
+}
+
+/* ---------- water ---------- */
+function setWaterLog(log) {
+  if (log.length) data.water[today] = {oz: Math.round(log.reduce((s, e) => s + e.oz, 0) * 10) / 10, log};
+  else delete data.water[today];
+  const ok = persist(); render(); return ok;
+}
+function addWater(oz) {
+  checkDay();
+  oz = +oz;
+  if (!(oz > 0) || oz > 200) return say('waterMsg', 'Enter an amount between 1 and 200 oz.');
+  const log = [...((data.water[today] && data.water[today].log) || []), {oz, t: Date.now()}];
+  if (setWaterLog(log)) say('waterMsg', 'Added ' + fmt(oz) + ' oz.');
+}
+
+/* ---------- events ---------- */
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  wType = b.dataset.t;
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  $('milesBox').hidden = wType === 'strength';
+  $('wSave').textContent = TYPES.find(t => t.k === wType).save;
+}));
+
+$('wForm').addEventListener('submit', e => {
+  e.preventDefault();
+  checkDay();
+  const date = $('wDate').value || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return say('wMsg', 'Pick a date that is today or earlier.');
+  const rec = {id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: wType, date, t: Date.now()};
+  if (wType !== 'strength') {
+    const m = parseFloat($('wMiles').value);
+    if (!(m > 0) || m > 200) return say('wMsg', 'Enter the miles from the workout summary.');
+    rec.miles = Math.round(m * 100) / 100;
+  }
+  data.workouts.push(rec);
+  if (!persist()) { data.workouts.pop(); return say('wMsg', 'Could not save on this device.'); }
+  $('wMiles').value = '';
+  if (date.slice(0, 7) !== monthKey(view)) { view = new Date(date + 'T12:00:00'); view.setDate(1); }
+  render();
+  const t = TYPES.find(x => x.k === wType);
+  say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + '.');
+});
+
+document.querySelectorAll('.adds button').forEach(b => b.addEventListener('click', () => addWater(b.dataset.oz)));
+$('cForm').addEventListener('submit', e => { e.preventDefault(); addWater($('cOz').value); $('cOz').value = ''; });
+$('undo').addEventListener('click', () => {
+  checkDay();
+  const log = [...((data.water[today] && data.water[today].log) || [])];
+  const last = log.pop();
+  if (!last) return;
+  if (setWaterLog(log)) say('waterMsg', 'Removed ' + fmt(last.oz) + ' oz.');
+});
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('.del');
+  if (!b) return;
+  if (!b.classList.contains('sure')) {
+    b.classList.add('sure'); b.textContent = 'Tap to confirm';
+    setTimeout(() => { if (b.isConnected) { b.classList.remove('sure'); b.textContent = 'Delete'; } }, 3500);
+    return;
+  }
+  data.workouts = data.workouts.filter(w => w.id !== b.dataset.id);
+  persist(); render();
+});
+
+$('gForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const next = {bike: +$('gBike').value, tread: +$('gTread').value, strength: Math.round(+$('gStrength').value), water: +$('gWater').value};
+  if (Object.values(next).some(v => !isFinite(v) || v < 0)) return say('gMsg', 'Targets must be zero or more.');
+  data.goals = next;
+  if (persist()) { render(); fillGoalForm(); say('gMsg', 'Targets saved.'); }
+});
+
+$('prev').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); render(); });
+$('next').addEventListener('click', () => { if (!$('next').disabled) { view.setMonth(view.getMonth() + 1); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDay(); });
+
+/* ---------- backup ---------- */
+$('expBtn').addEventListener('click', async () => {
+  const stamp = ymd(new Date());
+  const json = JSON.stringify({...data, lastBackup: Date.now(), app: 'monthly-goals', version: 1}, null, 2);
+  const name = 'goals-backup-' + stamp + '.json';
+  let done = false;
+  try {
+    const file = new File([json], name, {type: 'application/json'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      await navigator.share({files: [file], title: 'Goals backup'});
+      done = true;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return say('bkMsg', 'Backup cancelled.');
+  }
+  if (!done) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  data.lastBackup = Date.now(); persist(); status();
+  say('bkMsg', 'Backup created: ' + name);
+});
+
+let pending = null;
+$('impFile').addEventListener('change', async () => {
+  const f = $('impFile').files[0];
+  $('impFile').value = '';
+  if (!f) return;
+  try {
+    pending = normalize(JSON.parse(await f.text()));
+    const n = pending.workouts.length, dn = Object.keys(pending.water).length;
+    $('impConfirm').textContent = `Replace all data with this backup (${n} workouts, ${dn} water days)`;
+    $('impConfirm').style.display = 'inline-flex';
+    say('bkMsg', 'Check the numbers, then tap the red button to restore.');
+  } catch (err) { pending = null; $('impConfirm').style.display = 'none'; say('bkMsg', 'That file is not a goals backup.'); }
+});
+$('impConfirm').addEventListener('click', () => {
+  if (!pending) return;
+  const old = data; data = pending; pending = null;
+  $('impConfirm').style.display = 'none';
+  if (!persist()) { data = old; return say('bkMsg', 'Could not save on this device.'); }
+  fillGoalForm(); render(); say('bkMsg', 'Backup restored.');
+});
+
+/* ---------- start ---------- */
+load();
+$('wDate').max = today; $('wDate').value = today;
+fillGoalForm(); render();
+}
+</script>
+</body></html>
