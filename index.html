@@ -96,6 +96,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
       </div>
       <div class="row">
         <div id="milesBox"><label for="wMiles">Miles</label><input id="wMiles" type="number" inputmode="decimal" step="0.01" min="0" placeholder="e.g. 12.4"></div>
+        <div><label for="wMin">Minutes</label><input id="wMin" type="number" inputmode="numeric" step="1" min="1" max="600" placeholder="e.g. 45"></div>
         <div><label for="wDate">Date</label><input id="wDate" type="date"></div>
       </div>
       <button class="primary" type="submit" id="wSave">Save bike ride</button>
@@ -208,7 +209,7 @@ const TYPES = [
 ];
 
 /* ---------- storage (this device only) ---------- */
-// data = { goals:{...}, workouts:[{id,type,date,miles?,t}], water:{ 'YYYY-MM-DD': {oz, log:[{oz,t}]} }, lastBackup }
+// data = { goals:{...}, workouts:[{id,type,date,miles?,minutes?,t}], water:{ 'YYYY-MM-DD': {oz, log:[{oz,t}]} }, lastBackup }
 let data = {goals: {...DEF}, workouts: [], water: {}, lastBackup: null};
 let storageOK = true;
 
@@ -244,7 +245,7 @@ function normalize(d) {
   // Old data: any Tread workout is counted as a Walk.
   if (Array.isArray(d.workouts)) out.workouts = d.workouts.map(w => (w && w.type === 'tread') ? {...w, type: 'walk'} : w)
     .filter(w => w && TYPES.some(t => t.k === w.type) && /^\d{4}-\d{2}-\d{2}$/.test(w.date))
-    .map(w => ({id: String(w.id || ('w' + Math.random().toString(36).slice(2))), type: w.type, date: w.date, miles: w.type === 'strength' ? undefined : +w.miles || 0, t: +w.t || 0}));
+    .map(w => ({id: String(w.id || ('w' + Math.random().toString(36).slice(2))), type: w.type, date: w.date, miles: w.type === 'strength' ? undefined : +w.miles || 0, minutes: +w.minutes > 0 ? Math.round(+w.minutes) : undefined, t: +w.t || 0}));
   if (d.water && typeof d.water === 'object') for (const [k, v] of Object.entries(d.water)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v) continue;
     const log = Array.isArray(v.log) ? v.log.filter(e => +e.oz > 0).map(e => ({oz: +e.oz, t: +e.t || 0})) : [];
@@ -301,7 +302,18 @@ function renderGoals() {
       <div class="big">${esc(fmt(done))} <span>of ${esc(fmt(goal))} ${t.unit}</span></div>
       <div class="bar"><div class="fill" style="width:${Math.min(100, pct)}%;background:${t.color}"></div>${tick}</div>
       <div class="note">${esc(note)}</div></div>`;
-  }).join('');
+  }).join('') + minutesCard(workouts);
+}
+// Total workout minutes for the month, plus a small line by type.
+// Workouts logged without minutes simply count as 0.
+function minutesCard(workouts) {
+  const byType = TYPES.map(t => ({name: t.name, min: workouts.filter(w => w.type === t.k).reduce((s, w) => s + (+w.minutes || 0), 0)}));
+  const total = byType.reduce((s, x) => s + x.min, 0);
+  const hm = total >= 60 ? ' · ' + Math.floor(total / 60) + ' h ' + (total % 60) + ' m' : '';
+  const note = total ? byType.map(x => x.name + ' ' + x.min.toLocaleString()).join(' · ') : 'No minutes logged this month yet';
+  return `<div class="g"><div class="top"><span class="name">Minutes this month</span></div>
+      <div class="big">${esc(total.toLocaleString())} <span>min${esc(hm)}</span></div>
+      <div class="note">${esc(note)}</div></div>`;
 }
 
 function renderCal() {
@@ -330,8 +342,9 @@ function renderList() {
     const d = new Date(w.date + 'T12:00:00');
     const when = d.toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
     const miles = w.type !== 'strength' ? ' · ' + esc(fmt(+w.miles || 0)) + ' mi' : '';
+    const mins = +w.minutes > 0 ? ' · ' + esc(String(w.minutes)) + ' min' : '';
     return `<li><span class="dot" style="background:${t.color}"></span>
-      <span class="what"><b>${t.name}</b>${miles}<br><span class="small">${esc(when)}</span></span>
+      <span class="what"><b>${t.name}</b>${miles}${mins}<br><span class="small">${esc(when)}</span></span>
       <button class="del" type="button" data-id="${esc(w.id)}">Delete</button></li>`;
   }).join('');
   $('empty').textContent = rows.length ? '' : 'Nothing logged for this month yet.';
@@ -397,13 +410,19 @@ $('wForm').addEventListener('submit', e => {
     if (!(m > 0) || m > 200) return say('wMsg', 'Enter the miles from the workout summary.');
     rec.miles = Math.round(m * 100) / 100;
   }
+  const minTxt = $('wMin').value.trim();
+  if (minTxt !== '') {
+    const mn = Number(minTxt);
+    if (!Number.isInteger(mn) || mn < 1 || mn > 600) return say('wMsg', 'Minutes must be a whole number from 1 to 600, or leave it blank.');
+    rec.minutes = mn;
+  }
   data.workouts.push(rec);
   if (!persist()) { data.workouts.pop(); return say('wMsg', 'Could not save on this device.'); }
-  $('wMiles').value = '';
+  $('wMiles').value = ''; $('wMin').value = '';
   if (date.slice(0, 7) !== monthKey(view)) { view = new Date(date + 'T12:00:00'); view.setDate(1); }
   render();
   const t = TYPES.find(x => x.k === wType);
-  say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + '.');
+  say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + (rec.minutes ? ', ' + rec.minutes + ' min' : '') + '.');
 });
 
 document.querySelectorAll('.adds button').forEach(b => b.addEventListener('click', () => addWater(b.dataset.oz)));
