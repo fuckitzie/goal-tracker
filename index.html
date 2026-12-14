@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#17171c,#f1f1f4);--mute:light-dark(#5c5c68,#a6a6b3);--line:light-dark(#e4e4ea,#2c2c34);--card:light-dark(#f4f4f7,#1c1c22);--bike:#ff5a36;--tread:#7a5cff;--str:light-dark(#17171c,#e9e9ee);--water:#1f8fff;--waterInk:light-dark(#0a64c2,#6bb6ff);--top:#ff5a36}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121216);--ink:light-dark(#17171c,#f1f1f4);--mute:light-dark(#5c5c68,#a6a6b3);--line:light-dark(#e4e4ea,#2c2c34);--card:light-dark(#f4f4f7,#1c1c22);--bike:#ff5a36;--walk:#7a5cff;--run:#12a150;--str:light-dark(#17171c,#e9e9ee);--water:#1f8fff;--waterInk:light-dark(#0a64c2,#6bb6ff);--top:#ff5a36}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,sans-serif;overflow-x:clip}
@@ -67,7 +67,7 @@ header h1{font-size:clamp(32px,7vw,48px);font-weight:800}
 
 <style>
 .two{display:grid;gap:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-top:24px}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--card);padding:5px;border-radius:14px;margin:14px 0 4px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--card);padding:5px;border-radius:14px;margin:14px 0 4px}
 .seg button{background:transparent;color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
@@ -89,7 +89,8 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
     <form id="wForm" novalidate>
       <div class="seg" role="group" aria-label="Workout type">
         <button type="button" data-t="bike" aria-pressed="true">Bike</button>
-        <button type="button" data-t="tread" aria-pressed="false">Tread</button>
+        <button type="button" data-t="walk" aria-pressed="false">Walk</button>
+        <button type="button" data-t="run" aria-pressed="false">Run</button>
         <button type="button" data-t="strength" aria-pressed="false">Strength</button>
       </div>
       <div class="row">
@@ -159,7 +160,8 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
   <form id="gForm" novalidate>
     <div class="grid4">
       <div><label for="gBike">Bike miles per month</label><input id="gBike" type="number" min="0" step="0.1" inputmode="decimal"></div>
-      <div><label for="gTread">Tread miles per month</label><input id="gTread" type="number" min="0" step="0.1" inputmode="decimal"></div>
+      <div><label for="gWalk">Walk miles per month</label><input id="gWalk" type="number" min="0" step="0.1" inputmode="decimal"></div>
+      <div><label for="gRun">Run miles per month</label><input id="gRun" type="number" min="0" step="0.1" inputmode="decimal"></div>
       <div><label for="gStrength">Strength workouts per month</label><input id="gStrength" type="number" min="0" step="1" inputmode="numeric"></div>
       <div><label for="gWater">Water oz per day</label><input id="gWater" type="number" min="0" step="1" inputmode="numeric"></div>
     </div>
@@ -196,10 +198,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const fmt = n => (Math.round(n * 10) / 10).toLocaleString();
 
 const KEY = 'monthly-goals-v1';
-const DEF = {bike: 50, tread: 15, strength: 10, water: 64};
+const DEF = {bike: 50, walk: 15, run: 10, strength: 10, water: 64};
 const TYPES = [
   {k: 'bike', name: 'Bike', unit: 'mi', color: 'var(--bike)', save: 'Save bike ride'},
-  {k: 'tread', name: 'Tread', unit: 'mi', color: 'var(--tread)', save: 'Save tread run'},
+  {k: 'walk', name: 'Walk', unit: 'mi', color: 'var(--walk)', save: 'Save walk'},
+  {k: 'run', name: 'Run', unit: 'mi', color: 'var(--run)', save: 'Save run'},
   {k: 'strength', name: 'Strength', unit: 'workouts', color: 'var(--str)', save: 'Save strength workout'}
 ];
 
@@ -211,18 +214,35 @@ let storageOK = true;
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) data = normalize(JSON.parse(raw));
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    data = normalize(parsed);
+    // One-time switch from the old single "Tread" goal to separate Walk and Run goals.
+    // Keep an untouched copy of the old data first, then save the converted version.
+    if (isPreSplit(parsed)) {
+      try { if (!localStorage.getItem(KEY + '-pre-split')) localStorage.setItem(KEY + '-pre-split', raw); } catch (e) {}
+      persist();
+    }
   } catch (e) { storageOK = false; }
 }
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
   catch (e) { storageOK = false; status(); return false; }
 }
+// Data saved before the Walk/Run split has a "tread" goal and no "walk" goal.
+function isPreSplit(d) {
+  return !!(d && ((d.goals && !('walk' in d.goals)) || (Array.isArray(d.workouts) && d.workouts.some(w => w && w.type === 'tread'))));
+}
 function normalize(d) {
   if (!d || typeof d !== 'object') throw new Error('bad');
   const out = {goals: {...DEF}, workouts: [], water: {}, lastBackup: d.lastBackup || null};
-  if (d.goals) for (const k of Object.keys(DEF)) if (isFinite(+d.goals[k]) && +d.goals[k] >= 0) out.goals[k] = +d.goals[k];
-  if (Array.isArray(d.workouts)) out.workouts = d.workouts.filter(w => w && TYPES.some(t => t.k === w.type) && /^\d{4}-\d{2}-\d{2}$/.test(w.date))
+  // Old data: the Tread target becomes the Walk target (unless a Walk target already exists).
+  const goalsIn = d.goals ? {...d.goals} : null;
+  if (goalsIn && !('walk' in goalsIn) && 'tread' in goalsIn) goalsIn.walk = goalsIn.tread;
+  if (goalsIn) for (const k of Object.keys(DEF)) if (isFinite(+goalsIn[k]) && +goalsIn[k] >= 0) out.goals[k] = +goalsIn[k];
+  // Old data: any Tread workout is counted as a Walk.
+  if (Array.isArray(d.workouts)) out.workouts = d.workouts.map(w => (w && w.type === 'tread') ? {...w, type: 'walk'} : w)
+    .filter(w => w && TYPES.some(t => t.k === w.type) && /^\d{4}-\d{2}-\d{2}$/.test(w.date))
     .map(w => ({id: String(w.id || ('w' + Math.random().toString(36).slice(2))), type: w.type, date: w.date, miles: w.type === 'strength' ? undefined : +w.miles || 0, t: +w.t || 0}));
   if (d.water && typeof d.water === 'object') for (const [k, v] of Object.entries(d.water)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v) continue;
@@ -326,7 +346,7 @@ function renderWater() {
 
 function fillGoalForm() {
   const g = data.goals;
-  $('gBike').value = g.bike; $('gTread').value = g.tread; $('gStrength').value = g.strength; $('gWater').value = g.water;
+  $('gBike').value = g.bike; $('gWalk').value = g.walk; $('gRun').value = g.run; $('gStrength').value = g.strength; $('gWater').value = g.water;
 }
 
 function render() {
@@ -409,7 +429,7 @@ $('list').addEventListener('click', e => {
 
 $('gForm').addEventListener('submit', e => {
   e.preventDefault();
-  const next = {bike: +$('gBike').value, tread: +$('gTread').value, strength: Math.round(+$('gStrength').value), water: +$('gWater').value};
+  const next = {bike: +$('gBike').value, walk: +$('gWalk').value, run: +$('gRun').value, strength: Math.round(+$('gStrength').value), water: +$('gWater').value};
   if (Object.values(next).some(v => !isFinite(v) || v < 0)) return say('gMsg', 'Targets must be zero or more.');
   data.goals = next;
   if (persist()) { render(); fillGoalForm(); say('gMsg', 'Targets saved.'); }
