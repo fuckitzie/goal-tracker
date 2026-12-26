@@ -123,18 +123,33 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 
 <style>
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:14px;max-width:520px}
-.cal div{aspect-ratio:1;border-radius:9px;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--card)}
+.cal div,.cal button{aspect-ratio:1;min-height:0;padding:0;color:inherit;border-radius:9px;display:grid;place-items:center;font-size:14px;font-weight:600;background:var(--card)}
 .cal .dow,.cal .blank{background:none}
 .cal .dow{aspect-ratio:auto;color:var(--mute);font-size:13px}
 .cal .hit{background:var(--water);color:#fff}
 .cal .part{background:color-mix(in srgb,var(--water) 30%,var(--card))}
 .cal .today{outline:2px solid var(--ink);outline-offset:-2px}
+.cal .open{box-shadow:0 0 0 3px var(--ink)}
+#dForm{max-width:520px;margin-top:14px;padding:16px;border-radius:18px;background:var(--card)}
+#dForm .ecancel{background:var(--bg)}
 </style>
 <div class="wrap"><section>
   <h2 id="calTitle">Water this month</h2>
   <p class="small" id="calSum"></p>
   <div class="cal" id="cal"></div>
-  <p class="small">Solid blue: daily water target hit. Light blue: some water logged.</p>
+  <p class="small">Solid blue: daily water target hit. Light blue: some water logged. Tap an earlier day to change its water.</p>
+  <form id="dForm" novalidate hidden>
+    <b id="dTitle"></b>
+    <label for="dOz">Total water for the day (oz)</label>
+    <input id="dOz" type="number" inputmode="decimal" min="0" max="500" step="0.1">
+    <div class="adds" style="margin-top:8px">
+      <button type="button" data-more="8">+8 oz</button>
+      <button type="button" data-more="12">+12 oz</button>
+      <button type="button" data-more="16">+16 oz</button>
+    </div>
+    <div class="ebtns"><button class="ecancel" type="button" id="dCancel">Cancel</button><button class="primary" type="submit">Save changes</button></div>
+  </form>
+  <div class="msg" id="dMsg" role="status"></div>
 </section></div>
 
 <style>
@@ -324,6 +339,10 @@ function minutesCard(workouts) {
       <div class="note">${esc(note)}</div></div>`;
 }
 
+// The earlier day whose water is being changed ('YYYY-MM-DD'), or null when the editor is closed.
+let dayKey = null;
+function dayName(key) { return new Date(key + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'long', month: 'long', day: 'numeric'}); }
+
 function renderCal() {
   const y = view.getFullYear(), m = view.getMonth();
   const dim = new Date(y, m + 1, 0).getDate(), first = new Date(y, m, 1).getDay();
@@ -337,7 +356,11 @@ function renderCal() {
     let c = '';
     if (oz > 0) { if (g && oz >= g) { c = 'hit'; hits++; } else c = 'part'; }
     if (key === today) c += ' today';
-    h += `<div class="${c}" title="${esc(fmt(oz))} oz">${d}</div>`;
+    // Earlier days are buttons that open the day editor. Today uses the "Water today" card.
+    if (key === dayKey) c += ' open';
+    h += key < today
+      ? `<button type="button" class="${c}" data-day="${key}" title="${esc(fmt(oz))} oz" aria-label="${esc(dayName(key))}, ${esc(fmt(oz))} oz, change">${d}</button>`
+      : `<div class="${c}" title="${esc(fmt(oz))} oz">${d}</div>`;
   }
   $('cal').innerHTML = h;
   $('calSum').textContent = g ? `Hit the ${fmt(g)} oz daily target on ${hits} day${hits === 1 ? '' : 's'}.` : 'No daily water target set.';
@@ -400,6 +423,7 @@ function fillGoalForm() {
 }
 
 function render() {
+  if (dayKey && dayKey.slice(0, 7) !== monthKey(view)) closeDay();
   $('monthLabel').textContent = view.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
   const mn = view.toLocaleDateString(undefined, {month: 'long'});
   $('calTitle').textContent = 'Water in ' + mn;
@@ -428,7 +452,38 @@ function addWater(oz) {
   if (setWaterLog(log)) say('waterMsg', 'Added ' + fmt(oz) + ' oz.' + (g && before < g && data.water[today].oz >= g ? " It's Wine Time!" : ''));
 }
 
+// Changing an earlier day: the typed total replaces whatever was logged for that day. 0 clears the day.
+function closeDay() { dayKey = null; $('dForm').hidden = true; }
+function openDay(key) {
+  dayKey = key;
+  $('dTitle').textContent = dayName(key);
+  $('dOz').value = (data.water[key] && +data.water[key].oz) || 0;
+  $('dMsg').textContent = '';
+  $('dForm').hidden = false;
+  renderCal();
+  $('dForm').scrollIntoView({block: 'nearest'});
+}
+function saveDay() {
+  const txt = $('dOz').value.trim(), oz = Math.round(Number(txt) * 10) / 10;
+  if (txt === '' || !(oz >= 0) || oz > 500) return say('dMsg', 'Enter the total for the day, from 0 to 500 oz.');
+  const key = dayKey, old = data.water[key], g = +data.goals.water || 0, before = (old && +old.oz) || 0;
+  if (oz > 0) data.water[key] = {oz, log: [{oz, t: Date.now()}]};
+  else delete data.water[key];
+  if (!persist()) {
+    if (old) data.water[key] = old; else delete data.water[key];
+    return say('dMsg', 'Could not save on this device.');
+  }
+  closeDay(); render();
+  say('dMsg', dayName(key) + ' is now ' + fmt(oz) + ' oz.' + (g && before < g && oz >= g ? " It's Wine Time!" : ''));
+}
+
 /* ---------- events ---------- */
+$('cal').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (b) openDay(b.dataset.day); });
+$('dCancel').addEventListener('click', () => { closeDay(); renderCal(); });
+$('dForm').addEventListener('submit', e => { e.preventDefault(); saveDay(); });
+document.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => {
+  $('dOz').value = Math.round(((+$('dOz').value || 0) + +b.dataset.more) * 10) / 10;
+}));
 document.querySelectorAll('#wForm .seg button').forEach(b => b.addEventListener('click', () => {
   wType = b.dataset.t;
   document.querySelectorAll('#wForm .seg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -463,7 +518,7 @@ $('wForm').addEventListener('submit', e => {
   say('wMsg', 'Saved: ' + t.name + (rec.miles ? ' ' + fmt(rec.miles) + ' mi' : '') + (rec.minutes ? ', ' + rec.minutes + ' min' : '') + '.' + (goal && before < goal && typeTotal(wType, date.slice(0, 7)) >= goal ? ' You Go Girl!' : ''));
 });
 
-document.querySelectorAll('.adds button').forEach(b => b.addEventListener('click', () => addWater(b.dataset.oz)));
+document.querySelectorAll('.adds button[data-oz]').forEach(b => b.addEventListener('click', () => addWater(b.dataset.oz)));
 $('cForm').addEventListener('submit', e => { e.preventDefault(); addWater($('cOz').value); $('cOz').value = ''; });
 $('undo').addEventListener('click', () => {
   checkDay();
@@ -593,7 +648,7 @@ $('impConfirm').addEventListener('click', () => {
   const old = data; data = pending; pending = null;
   $('impConfirm').style.display = 'none';
   if (!persist()) { data = old; return say('bkMsg', 'Could not save on this device.'); }
-  closeEditor(); fillGoalForm(); render(); say('bkMsg', 'Backup restored.');
+  closeEditor(); closeDay(); fillGoalForm(); render(); say('bkMsg', 'Backup restored.');
 });
 
 /* ---------- start ---------- */
